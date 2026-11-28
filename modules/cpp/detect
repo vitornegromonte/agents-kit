@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
+ak_any f CMakeLists.txt meson.build && exit 0
+ak_any f Makefile && ak_any f '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hpp'

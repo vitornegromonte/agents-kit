@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
+ak_any d tests test && exit 0
+ak_files_grep '\[tool\.pytest|pytest\.ini_options' pyproject.toml && exit 0
+ak_any f pytest.ini && exit 0
+ak_any f 'vitest.config.*' 'jest.config.*' && exit 0
+ak_files_grep '#\[cfg\(test\)\]' '*.rs'

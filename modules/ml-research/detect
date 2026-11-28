@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
+ak_python || exit 1
+ak_py_dep 'torch|jax|tensorflow|transformers|lightning|pytorch-lightning|hydra-core|hydra|wandb|mlflow|scikit-learn|sklearn' && exit 0
+ak_any f '*.ipynb' && exit 0
+ak_any d experiments configs notebooks
