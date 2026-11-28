@@ -13,7 +13,7 @@ Input: the ADR entry with the spec and the decision rule, `06_manifest.md`, and 
 Do this:
 
 1. **Provenance.** Check that the manifest matches the files: commit, seeds, configuration, number of realizations, same questions in every condition.
-2. **Re-run cheap checks.** Run the project's test command (see `CLAUDE.md`). Re-run the null-intervention test and the reference reproduction when they are cheap.
+2. **Re-run cheap checks.** Run the project's test command (see the project settings (`.agents/project/AGENT.md`)). Re-run the null-intervention test and the reference reproduction when they are cheap.
 3. **Recompute the metrics.** Write a separate analysis script (in `scripts/analysis/`) that reads the raw per-question outputs and recomputes the primary metric, the spread over realizations, and the comparison with controls. Do not trust the totals in the result file.
 4. **Check the spec.** At least 5 realizations, same-size controls, a null distribution, a headroom check, held-out data, a continuous primary metric.
 5. **Read the outputs.** Look at per-question predictions, the distribution of predicted outputs, and the failed items. A result at chance level or at zero usually means a broken setup.

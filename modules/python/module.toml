@@ -3,3 +3,8 @@ order = 10
 
 [[detect]]
 files = ["pyproject.toml", "requirements*.txt", "setup.py", "uv.lock", "*.py"]
+
+[[ask]]
+key = "python_test"
+prompt = "Python test command"
+default = "uv run pytest"

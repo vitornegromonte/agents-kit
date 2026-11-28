@@ -118,14 +118,14 @@ new d_nb; : >a.ipynb; printf 'x=1\n' >a.py; detected | grep -qw ml-research && o
 echo "agents-md"
 new am
 "$CLI" base python --agents-md >/dev/null
-check "AGENTS.md has the block" has AGENTS.md "@.agents/python/AGENT.md"
+check "AGENTS.md has the rules inlined" has AGENTS.md "# Python rules"
 check "CLAUDE.md imports AGENTS.md" has CLAUDE.md "@AGENTS.md"
 check "CLAUDE.md has no module lines" lacks CLAUDE.md "@.agents/"
 before="$(snapshot)"
 "$CLI" base python --agents-md >/dev/null
 check "agents-md is idempotent" test "$before" = "$(snapshot)"
 "$CLI" react >/dev/null
-check "agents-md mode is sticky on later runs" has AGENTS.md "@.agents/react/AGENT.md"
+check "agents-md mode is sticky on later runs" has AGENTS.md "# React rules"
 
 echo "agents"
 new mlr
@@ -191,6 +191,152 @@ check "missing kit dir fails" bash -c "! AGENT_KIT_DIR=/nonexistent '$CLI' --lis
 check "--list shows agents shipped by ml-research" grep -q "scout" "$TMP/list.out"
 ln -s "$CLI" "$TMP/agent-init-link"
 check "works through a symlink" env -u AGENT_KIT_DIR "$TMP/agent-init-link" --detect
+
+echo "targets: claude, codex, copilot, cursor"
+new tg
+"$CLI" base python --targets all >/dev/null
+check "AGENTS.md has inlined rules and module markers" has AGENTS.md "<!-- agent-kit:module python -->"
+check "AGENTS.md has no managed header comment" lacks AGENTS.md "Managed by agent-kit"
+check "CLAUDE.md imports AGENTS.md when the agents target is on" has CLAUDE.md "@AGENTS.md"
+check "copilot instructions are written" has .github/copilot-instructions.md "# Python rules"
+check "cursor rule file has alwaysApply" has .cursor/rules/python.mdc "alwaysApply: true"
+check "cursor rule file carries the rules" has .cursor/rules/base.mdc "# Base rules"
+check "config remembers targets" has .agents/config.toml "cursor"
+before="$(snapshot)"
+"$CLI" base python >/dev/null
+check "targets are idempotent and remembered on a bare re-run" test "$before" = "$(snapshot)"
+printf -- '- LOCAL RULE\n' >>.agents/python/AGENT.md
+"$CLI" >/dev/null
+check "a local edit to a module flows into AGENTS.md" has AGENTS.md "LOCAL RULE"
+check "a local edit flows into the cursor rule" has .cursor/rules/python.mdc "LOCAL RULE"
+check "a local edit flows into copilot instructions" has .github/copilot-instructions.md "LOCAL RULE"
+"$CLI" --remove python >/dev/null
+check "--remove drops the module from AGENTS.md" lacks AGENTS.md "# Python rules"
+check "--remove deletes its cursor rule" test ! -e .cursor/rules/python.mdc
+check "bad target fails" bash -c "! '$CLI' --targets nosuch base"
+
+new codex_only
+"$CLI" base --targets codex >/dev/null
+check "codex-only writes AGENTS.md" test -f AGENTS.md
+check "codex-only leaves CLAUDE.md alone" test ! -e CLAUDE.md
+
+echo "three-way merge on update"
+new merge
+cp -R "$KIT" "$TMP/kit3"
+AGENT_KIT_DIR="$TMP/kit3" "$CLI" ml-research >/dev/null
+sed -i.bak '1a\
+LOCAL TOP LINE' .claude/agents/reviewer.md && rm .claude/agents/reviewer.md.bak
+printf '\nKIT APPENDED LINE\n' >>"$TMP/kit3/modules/ml-research/agents/reviewer.md"
+AGENT_KIT_DIR="$TMP/kit3" "$CLI" --update >"$TMP/merge.out"
+check "update merges kit changes with local edits" has .claude/agents/reviewer.md "KIT APPENDED LINE"
+check "update keeps the local edit" has .claude/agents/reviewer.md "LOCAL TOP LINE"
+check "update reports the merge" grep -q "merge" "$TMP/merge.out"
+printf '\nKIT SECOND\n' >>"$TMP/kit3/modules/ml-research/agents/reviewer.md"
+AGENT_KIT_DIR="$TMP/kit3" "$CLI" --update >/dev/null
+check "a second kit change merges again" has .claude/agents/reviewer.md "KIT SECOND"
+sed -i.bak 's/^name: scout/name: scout-local/' .claude/agents/scout.md && rm .claude/agents/scout.md.bak
+sed -i.bak 's/^name: scout/name: scout-kit/' "$TMP/kit3/modules/ml-research/agents/scout.md" && rm "$TMP/kit3/modules/ml-research/agents/scout.md.bak"
+AGENT_KIT_DIR="$TMP/kit3" "$CLI" --update >/dev/null
+check "overlapping edits are kept, not clobbered" has .claude/agents/scout.md "name: scout-local"
+check "overlapping edits do not leave conflict markers" lacks .claude/agents/scout.md "<<<<<<<"
+rm -rf "$TMP/kit3"
+
+echo "project settings"
+new proj
+"$CLI" python >/dev/null
+"$CLI" doctor >"$TMP/doc1.out" || true
+check "doctor warns about unset settings without failing" grep -q "python_test" "$TMP/doc1.out"
+"$CLI" set python_test "make test" >/dev/null
+check "set writes the project settings module" has .agents/project/AGENT.md "make test"
+check "project settings are wired into CLAUDE.md" has CLAUDE.md "@.agents/project/AGENT.md"
+check "set is remembered in config" has .agents/config.toml "make test"
+"$CLI" set >"$TMP/set.out"
+check "set with no args lists settings" grep -q "python_test" "$TMP/set.out"
+check "set rejects unknown keys" bash -c "! '$CLI' set nosuchkey v"
+before="$(snapshot)"
+"$CLI" >/dev/null
+check "project settings survive a bare re-run" test -n "$(grep 'make test' .agents/project/AGENT.md)"
+"$CLI" --targets agents python >/dev/null
+check "project settings are inlined for other targets" has AGENTS.md "make test"
+
+echo "skip and include agents and skills"
+new skipt
+"$CLI" ml-research >/dev/null
+"$CLI" skip ml-research/scout >"$TMP/skip.out"
+check "skip removes an unedited agent" test ! -e .claude/agents/scout.md
+check "skip is remembered in config" has .agents/config.toml "ml-research/agents/scout"
+check "skip warns when a skill dispatches the skipped agent" grep -q "dispatches agent 'scout'" "$TMP/skip.out"
+"$CLI" ml-research >/dev/null
+check "a re-run does not bring a skipped agent back" test ! -e .claude/agents/scout.md
+"$CLI" --update >/dev/null
+check "--update does not bring a skipped agent back" test ! -e .claude/agents/scout.md
+check "other agents are untouched" test -f .claude/agents/reviewer.md
+"$CLI" --list >"$TMP/ls.out"
+check "--list marks skipped items" grep -q "scout (skipped)" "$TMP/ls.out"
+"$CLI" include ml-research/scout >/dev/null
+check "include brings the agent back" test -f .claude/agents/scout.md
+check "include clears the config entry" lacks .agents/config.toml "ml-research/agents/scout"
+"$CLI" skip ml-research/run-experiment >/dev/null
+check "skip removes a skill folder" test ! -e .claude/skills/run-experiment
+printf '\nLOCAL EDIT\n' >>.claude/agents/reviewer.md
+"$CLI" skip ml-research/reviewer >"$TMP/skip2.out"
+check "skip keeps an edited agent" has .claude/agents/reviewer.md "LOCAL EDIT"
+check "skip says it kept the edited file" grep -q "edited locally" "$TMP/skip2.out"
+check "skip rejects an unknown item" bash -c "! '$CLI' skip ml-research/nosuch"
+check "skip needs an installed module" bash -c "! '$CLI' skip rust/anything"
+before="$(snapshot)"
+"$CLI" skip ml-research/run-experiment >/dev/null
+check "skipping twice changes nothing" test "$before" = "$(snapshot)"
+
+echo "dropping a target"
+new drop
+"$CLI" base python --targets all >/dev/null
+printf '\nMY NOTES\n' >>.github/copilot-instructions.md
+printf -- '- mine\n' >>.cursor/rules/python.mdc
+"$CLI" --targets claude >"$TMP/drop.out"
+check "dropping agents deletes a file that only held the block" test ! -e AGENTS.md
+check "dropping copilot keeps the file with your notes" has .github/copilot-instructions.md "MY NOTES"
+check "dropping copilot cuts the managed block" lacks .github/copilot-instructions.md "agent-kit:start"
+check "dropping cursor deletes unedited rule files" test ! -e .cursor/rules/base.mdc
+check "dropping cursor keeps an edited rule file" has .cursor/rules/python.mdc "- mine"
+check "claude goes back to direct imports" has CLAUDE.md "@.agents/python/AGENT.md"
+check "claude no longer imports AGENTS.md" lacks CLAUDE.md "@AGENTS.md"
+check "config follows the new targets" lacks .agents/config.toml "cursor"
+before="$(snapshot)"
+"$CLI" --targets claude >/dev/null
+check "dropping again changes nothing" test "$before" = "$(snapshot)"
+
+echo "clean verbs"
+new verbs
+printf '[project]\ndependencies=["fastapi"]\n' >pyproject.toml
+"$CLI" add base python >/dev/null
+check "add installs the named modules" test -f .agents/python/AGENT.md
+check "add does not detect extras" test ! -e .agents/fastapi
+"$CLI" add fastapi >/dev/null
+check "add extends an existing install" has CLAUDE.md "@.agents/fastapi/AGENT.md"
+"$CLI" remove fastapi >/dev/null
+check "remove drops the module" test ! -e .agents/fastapi
+check "remove needs a module" bash -c "! '$CLI' remove"
+check "add needs a module" bash -c "! '$CLI' add"
+"$CLI" detect --why >"$TMP/dv.out"
+check "detect --why works as a verb" grep -q "fastapi" "$TMP/dv.out"
+"$CLI" list >"$TMP/lv.out"
+check "list works as a verb" grep -q "python" "$TMP/lv.out"
+"$CLI" tools >"$TMP/tv.out"
+check "tools shows the current tools" grep -q "claude" "$TMP/tv.out"
+"$CLI" tools codex,cursor >/dev/null
+check "tools sets and writes the new tools" test -f AGENTS.md -a -f .cursor/rules/python.mdc
+"$CLI" tools claude >/dev/null
+check "tools drops the others" test ! -e AGENTS.md -a ! -e .cursor/rules/python.mdc
+check "tools rejects an unknown tool" bash -c "! '$CLI' tools nosuch"
+"$CLI" subagents on >/dev/null
+check "subagents on installs code-reviewer" test -f .claude/agents/code-reviewer.md
+"$CLI" subagents off >/dev/null
+check "subagents off removes it" test ! -e .claude/agents/code-reviewer.md
+check "subagents off is remembered" has .agents/config.toml "subagents = false"
+"$CLI" update >/dev/null && ok "update works as a verb" || bad "update verb"
+check "edit refuses without a terminal" bash -c "! '$CLI' edit"
+check "help lists the verbs" bash -c "'$CLI' --help | grep -q 'agent-init add'"
 
 echo "status, diff, doctor, detect --why, json"
 new inspect

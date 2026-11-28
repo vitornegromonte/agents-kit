@@ -74,6 +74,10 @@ pub fn modules(path: &Path) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for line in block_lines(path)? {
         let l = line.trim_end();
+        if let Some(name) = l.strip_prefix("<!-- agent-kit:module ").and_then(|r| r.strip_suffix(" -->")) {
+            out.push(name.to_string());
+            continue;
+        }
         if let Some(rest) = l.strip_prefix("@.agents/") {
             if let Some(name) = rest.strip_suffix("/AGENT.md") {
                 if !name.is_empty() && !name.contains('/') && !name.contains(char::is_whitespace) {
@@ -92,7 +96,7 @@ pub fn has_import(path: &Path) -> bool {
 }
 
 /// Create, append, or replace the block with `lines`. Writes nothing when `dry`.
-pub fn set(path: &Path, lines: &[String], dry: bool) -> Result<Status> {
+pub fn set(path: &Path, lines: &[String], dry: bool, header: &str) -> Result<Status> {
     let mut inner: Vec<u8> = vec![b'\n'];
     if !lines.is_empty() {
         inner.extend(lines.join("\n").as_bytes());
@@ -101,7 +105,7 @@ pub fn set(path: &Path, lines: &[String], dry: bool) -> Result<Status> {
     let data = read(path)?;
     let (new, status) = match &data {
         None => {
-            let mut v = b"# Project instructions\n\n".to_vec();
+            let mut v = format!("{header}\n\n").into_bytes();
             v.extend(START);
             v.extend(&inner);
             v.extend(END);
@@ -133,6 +137,11 @@ pub fn set(path: &Path, lines: &[String], dry: bool) -> Result<Status> {
         },
     };
     if status != Status::Unchanged && !dry {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
         let tmp = path.with_extension("agent-kit-tmp");
         fs::write(&tmp, &new)?;
         if data.is_some() {
@@ -143,4 +152,38 @@ pub fn set(path: &Path, lines: &[String], dry: bool) -> Result<Status> {
         fs::rename(&tmp, path)?;
     }
     Ok(status)
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Removal {
+    NotFound,
+    /// the managed block was cut out; the rest of the file stays
+    Removed,
+    /// nothing but the kit's own headings was left, so the file was deleted
+    Deleted,
+}
+
+/// Cut the managed block out of `path`. Deletes the file when only kit headings remain.
+pub fn remove(path: &Path, dry: bool) -> Result<Removal> {
+    let Some(data) = read(path)? else { return Ok(Removal::NotFound) };
+    let Some((s, e)) = span(&data, path)? else { return Ok(Removal::NotFound) };
+    let start = s - START.len();
+    let mut end = e + END.len();
+    if data.get(end) == Some(&b'\n') {
+        end += 1;
+    }
+    let mut rest = data[..start].to_vec();
+    rest.extend(&data[end..]);
+    let text = String::from_utf8_lossy(&rest).to_string();
+    let trivial = text.lines().map(str::trim).filter(|l| !l.is_empty()).all(|l| {
+        matches!(l, "# Project instructions" | "# Copilot instructions" | "## Project notes")
+    });
+    if !dry {
+        if trivial {
+            fs::remove_file(path)?;
+        } else {
+            fs::write(path, rest)?;
+        }
+    }
+    Ok(if trivial { Removal::Deleted } else { Removal::Removed })
 }

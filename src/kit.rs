@@ -19,14 +19,26 @@ pub struct Rule {
     pub grep: Option<String>,
 }
 
+/// A project-specific value the module needs (asked once, stored in config, rendered into Project settings).
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ask {
+    pub key: String,
+    pub prompt: String,
+    pub default: String,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct ModuleToml {
+    #[serde(rename = "ask")]
+    asks: Vec<Ask>,
     description: String,
     implies: Vec<String>,
     order: Option<i64>,
     always: bool,
     detect: Vec<Rule>,
+    uses: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 pub struct Module {
@@ -37,6 +49,9 @@ pub struct Module {
     pub order: i64,
     pub always: bool,
     pub rules: Vec<Rule>,
+    pub asks: Vec<Ask>,
+    /// skill name -> agents it dispatches
+    pub uses: std::collections::BTreeMap<String, Vec<String>>,
     /// Optional executable `detect` script (escape hatch when there are no rules).
     pub script: Option<PathBuf>,
 }
@@ -47,6 +62,13 @@ impl Module {
     }
 
     /// (skill name, files)
+    /// (kind, name) of every agent and skill, e.g. ("agents", "scout").
+    pub fn items(&self) -> Vec<(&'static str, String)> {
+        let mut v: Vec<(&'static str, String)> = self.agents().iter().map(|p| ("agents", p.file_stem().unwrap().to_string_lossy().to_string())).collect();
+        v.extend(self.skills().into_iter().map(|(n, _)| ("skills", n)));
+        v
+    }
+
     pub fn skills(&self) -> Vec<(String, Vec<PathBuf>)> {
         let mut out = Vec::new();
         let Ok(rd) = fs::read_dir(self.dir.join("skills")) else { return out };
@@ -127,12 +149,54 @@ impl Kit {
                 order: meta.order.unwrap_or(1000),
                 always: meta.always,
                 rules: meta.detect,
+                asks: meta.asks,
+                uses: meta.uses,
                 script: script.is_file().then_some(script),
                 dir: d,
             });
         }
         modules.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
         Ok(Kit { dir, modules })
+    }
+
+    /// `module/item` or `module/agents/item` -> canonical `module/kind/item`.
+    pub fn resolve_item(&self, spec: &str) -> Result<String> {
+        let parts: Vec<&str> = spec.split('/').collect();
+        let (module, kind, item) = match parts.as_slice() {
+            [m, i] => (*m, None, *i),
+            [m, k, i] => (*m, Some(*k), *i),
+            _ => return Err(Error(format!("'{spec}': use module/item, for example ml-research/scout"))),
+        };
+        let m = self.get(module).ok_or_else(|| Error(format!("unknown module '{module}'")))?;
+        let hits: Vec<(&'static str, String)> =
+            m.items().into_iter().filter(|(k, n)| n == item && kind.map(|x| x == *k).unwrap_or(true)).collect();
+        match hits.as_slice() {
+            [(k, n)] => Ok(format!("{module}/{k}/{n}")),
+            [] => {
+                let all: Vec<String> = m.items().iter().map(|(k, n)| format!("{k}/{n}")).collect();
+                Err(Error(format!("'{module}' has no item '{item}'. It ships: {}", all.join(", "))))
+            }
+            _ => Err(Error(format!("'{item}' is both an agent and a skill in '{module}'; write {module}/agents/{item} or {module}/skills/{item}"))),
+        }
+    }
+
+    /// Warnings for skills that dispatch an agent the user skipped.
+    pub fn uses_warnings(&self, skip: &[String], modules: &[String]) -> Vec<String> {
+        let mut out = Vec::new();
+        for name in modules {
+            let Some(m) = self.get(name) else { continue };
+            for (skill, agents) in &m.uses {
+                if skip.contains(&format!("{name}/skills/{skill}")) {
+                    continue;
+                }
+                for a in agents {
+                    if skip.contains(&format!("{name}/agents/{a}")) {
+                        out.push(format!("skill '{skill}' dispatches agent '{a}', which is skipped"));
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub fn get(&self, name: &str) -> Option<&Module> {
@@ -151,6 +215,9 @@ impl Kit {
     /// Sort names by kit order; names the kit does not know keep their order, at the end.
     pub fn sort(&self, names: &[String]) -> Vec<String> {
         let mut out: Vec<String> = self.modules.iter().filter(|m| names.contains(&m.name)).map(|m| m.name.clone()).collect();
+        if names.iter().any(|n| n == crate::render::PROJECT) {
+            out.insert(out.len().min(1), crate::render::PROJECT.to_string());
+        }
         for n in names {
             if self.get(n).is_none() && !out.contains(n) {
                 out.push(n.clone());

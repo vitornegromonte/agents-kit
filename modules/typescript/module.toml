@@ -6,3 +6,8 @@ files = ["tsconfig.json"]
 
 [[detect]]
 node_deps = ["typescript"]
+
+[[ask]]
+key = "js_test"
+prompt = "JS/TS test command"
+default = "bun run test"

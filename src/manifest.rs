@@ -49,6 +49,12 @@ impl Manifest {
         }
     }
 
+    pub fn remove(&mut self, path: &str) {
+        if self.entries.remove(path).is_some() {
+            self.dirty = true;
+        }
+    }
+
     pub fn drop_module(&mut self, module: &str) {
         let before = self.entries.len();
         self.entries.retain(|_, (_, m)| m != module);

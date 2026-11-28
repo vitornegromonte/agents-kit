@@ -13,9 +13,9 @@ For a full study with literature review, use `/research` instead. This skill cov
 For steps 2 to 6, you can use the `experiment-engineer` subagent. After it finishes, start `experiment-evaluator` with fresh context. The engineer must not grade its own work.
 
 1. **Plan.** Write a `Proposed` entry in `docs/adr/`: hypothesis, metric, regime, controls, number of realizations (at least 5 for a difference claim), decision rule.
-2. **Smoke test.** Run the script on the tiny fixtures or on SmolLM-135M on CPU. Run the project's test command (see `CLAUDE.md`).
+2. **Smoke test.** Run the script on the tiny fixtures or on SmolLM-135M on CPU. Run the project's test command (see the project settings (`.agents/project/AGENT.md`)).
 3. **Reference.** Reproduce one saved number from `outputs/`. Run the null-intervention test (a no-op intervention reproduces the baseline).
-4. **Check the machine.** the remote host and GPU-check command are in `CLAUDE.md`. Do not start a run on a GPU that another run uses.
+4. **Check the machine.** the remote host and GPU-check command are in the project settings (`.agents/project/AGENT.md`). Do not start a run on a GPU that another run uses.
 5. **Sync code.** Use the project's `sync-remote` skill if it has one.
 6. **Start the run** with `nohup`, a log file, a `*_done` marker file, a seed, and resume support. Write the result as JSON with a `config` block.
 7. **Read the outputs.** Look at per-question results and the distribution of predicted outputs. A result at chance level means check the setup first.

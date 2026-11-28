@@ -45,7 +45,7 @@ Run the stages in order. After each stage, check `git status`: only the expected
 Notes for each stage:
 
 - **Stage 2.** If the topic is broad, start up to 3 retrievers in parallel, one per group of sub-questions. Give each its own output name (`02_sources_<group>.csv`). Merge them yourself and remove duplicates by arXiv id or DOI.
-- **Stage 3.** Build the claim list from the retriever notes and from the project documents (the method or paper source named in `CLAUDE.md`, the ADR). Start one auditor per group of papers when the list is long. Give each claim and its source id.
+- **Stage 3.** Build the claim list from the retriever notes and from the project documents (the method or paper source, the ADR). Start one auditor per group of papers when the list is long. Give each claim and its source id.
 - **Stage 3, high-risk claims.** For a claim that the strategy will depend on, start **two** independent auditors with the same input and compare. A disagreement goes to the human.
 - **Stage 4.** Pass the project's own claim. Tell the reviewer to try to find prior art.
 - **Stage 5b.** Run it on every strategy. If the verdict is `REVISE`, send the issues back to the strategist (new file `05_strategy_v2.md`; do not edit the old one). Allow at most 2 rounds.

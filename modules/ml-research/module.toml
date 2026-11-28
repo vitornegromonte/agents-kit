@@ -1,6 +1,10 @@
 description = "Reproducible experiments; research agents and /research skill"
 order = 40
 
+[uses]
+research = ["scout", "literature-retriever", "evidence-auditor", "adversarial-reviewer", "research-strategist", "experiment-engineer", "experiment-evaluator"]
+run-experiment = ["experiment-engineer", "experiment-evaluator"]
+
 [[detect]]
 requires = ["python"]
 python_deps = ["torch", "jax", "tensorflow", "transformers", "lightning", "pytorch-lightning", "hydra-core", "hydra", "wandb", "mlflow", "scikit-learn", "sklearn"]
@@ -12,3 +16,18 @@ files = ["*.ipynb"]
 [[detect]]
 requires = ["python"]
 dirs = ["experiments", "configs", "notebooks"]
+
+[[ask]]
+key = "library_package"
+prompt = "Library package for reusable code"
+default = ""
+
+[[ask]]
+key = "remote_host"
+prompt = "Remote GPU host for long runs (optional)"
+default = ""
+
+[[ask]]
+key = "bibliography"
+prompt = "Bibliography file (optional)"
+default = ""
