@@ -1,0 +1,6 @@
+description = "Numerics, correctness tests, distributed hygiene"
+order = 38
+
+[[detect]]
+requires = ["python"]
+python_deps = ["torch", "pytorch", "jax", "tensorflow", "transformers", "lightning", "pytorch-lightning"]

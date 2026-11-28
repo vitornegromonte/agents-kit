@@ -1,0 +1,8 @@
+description = "strict mode, no any, boundary validation, tooling"
+order = 80
+
+[[detect]]
+files = ["tsconfig.json"]
+
+[[detect]]
+node_deps = ["typescript"]

@@ -1,0 +1,5 @@
+description = "uv, ruff, typing, pytest, hypothesis"
+order = 10
+
+[[detect]]
+files = ["pyproject.toml", "requirements*.txt", "setup.py", "uv.lock", "*.py"]

@@ -3,7 +3,8 @@
 set -euo pipefail
 
 KIT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CLI="$KIT/bin/agent-init"
+CLI="${AGENT_INIT:-$KIT/target/release/agent-init}"
+[ -x "$CLI" ] || (cd "$KIT" && cargo build --release >/dev/null 2>&1) || { echo "build failed: cargo build --release"; exit 1; }
 export AGENT_KIT_DIR="$KIT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -190,6 +191,29 @@ check "missing kit dir fails" bash -c "! AGENT_KIT_DIR=/nonexistent '$CLI' --lis
 check "--list shows agents shipped by ml-research" grep -q "scout" "$TMP/list.out"
 ln -s "$CLI" "$TMP/agent-init-link"
 check "works through a symlink" env -u AGENT_KIT_DIR "$TMP/agent-init-link" --detect
+
+echo "status, diff, doctor, detect --why, json"
+new inspect
+"$CLI" ml-research >/dev/null
+"$CLI" status >"$TMP/st.out"
+check "status: clean install is ok" grep -q "ok" "$TMP/st.out"
+check "status: no attention needed" bash -c "! grep -q attention '$TMP/st.out'"
+printf '\nLOCAL EDIT\n' >>.claude/agents/scout.md
+"$CLI" status >"$TMP/st.out"
+check "status flags a modified file" grep -q "modified  *.claude/agents/scout.md" "$TMP/st.out"
+"$CLI" diff >"$TMP/df.out"
+check "diff shows the local edit" grep -q "LOCAL EDIT" "$TMP/df.out"
+"$CLI" doctor >/dev/null && ok "doctor passes on a healthy project" || bad "doctor on healthy project"
+rm .agents/ml-research/AGENT.md
+"$CLI" doctor >"$TMP/doc.out" && bad "doctor should fail on a missing AGENT.md" || ok "doctor fails on a missing AGENT.md"
+check "doctor names the problem" grep -q "AGENT.md" "$TMP/doc.out"
+new why; printf '[project]\ndependencies=["fastapi"]\n' >pyproject.toml
+"$CLI" --detect --why >"$TMP/why.out"
+check "--detect --why gives the reason" grep -q "fastapi in pyproject.toml" "$TMP/why.out"
+"$CLI" --detect --json >"$TMP/dj.out"
+check "--detect --json has modules" grep -q '"module": "fastapi"' "$TMP/dj.out"
+"$CLI" --list --json >"$TMP/lj.out"
+check "--list --json lists modules" grep -q '"module": "base"' "$TMP/lj.out"
 
 echo "module hygiene"
 dups="$(cat "$KIT"/modules/*/AGENT.md | grep -v '^<!--' | grep -v '^#' | grep -v '^$' | sed 's/ *<!-- starter -->$//' | LC_ALL=C sort | uniq -d || true)"

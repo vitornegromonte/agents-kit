@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
-ak_python && ak_py_dep 'torch|pytorch|jax|tensorflow|transformers|lightning|pytorch-lightning'

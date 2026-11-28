@@ -1,17 +1,21 @@
 # agent-kit
 
-A cookiecutter for agent instructions. One command copies the right rule modules into a project, installs the subagents and skills those modules ship, and wires everything into `CLAUDE.md` without touching your own notes. Needs bash and python3 (stdlib only); works on macOS and Linux.
+A cookiecutter for agent instructions. One command copies the right rule modules into a project, installs the subagents and skills those modules ship, and wires everything into `CLAUDE.md` without touching your own notes. `agent-init` is a single Rust binary (about 2.4 MB, detection in about 40 ms). The kit itself stays plain files, so you edit rules in a text editor and never rebuild.
 
 ## Quick start
 
 ```bash
-./install.sh                  # symlinks bin/agent-init into ~/.local/bin
+./install.sh                  # cargo build --release, symlink into ~/.local/bin
 cd my-project
-agent-init --detect           # which modules would be chosen
+agent-init                    # in a terminal: interactive picker with detected modules pre-selected
+agent-init --detect --why     # which modules, and why
 agent-init --dry-run          # what would change
-agent-init                    # detect and install
-agent-init python fastapi     # or name modules explicitly
+agent-init python fastapi     # name modules explicitly (no prompts)
+agent-init --yes              # detect and install without any prompt (CI, scripts)
+agent-init status             # what is installed, outdated, or edited
 ```
+
+Requires a Rust toolchain only to build. Tests: `tests/run.sh` (builds the binary if missing).
 
 Result in the project:
 
@@ -36,28 +40,40 @@ CLAUDE.md                     managed block + your "Project notes"
 ## Project notes
 ```
 
-## Options
+## Commands and options
+
+| Command | Effect |
+|---|---|
+| `agent-init` | picker (terminal) or detect-and-install (non-interactive) |
+| `agent-init status` | per module: ok, outdated (kit is newer), modified (you edited it), missing |
+| `agent-init diff [module...]` | how local files differ from the kit |
+| `agent-init doctor` | check manifest and block; exit 1 on problems |
 
 | Option | Effect |
 |---|---|
 | `--list` | modules, which are installed here, agents and skills each ships |
-| `--detect` | print the modules auto-detection would choose |
+| `--detect` | print the modules auto-detection would choose; `--why` adds the reason |
 | `--dry-run` | print what would change; change nothing |
 | `--update` | re-copy installed modules from the kit; diffs for files you edited |
 | `--remove <m>` | unwire, delete `.agents/<m>/`, delete its unmodified agents and skills |
 | `--with-subagents` | also install `claude-agents/*` (generic `code-reviewer`) |
 | `--agents-md` | write the block to `AGENTS.md`; `CLAUDE.md` just imports `@AGENTS.md` (sticky on later runs) |
 | `--force` / `--skip-existing` | overwrite or keep locally modified files without asking |
+| `--yes` | never open the picker or prompt (local edits are still kept) |
+| `--json` | machine-readable output for `--detect`, `--list`, `status` |
 | `-C <dir>` | run in another directory |
 
-`AGENT_KIT_DIR` overrides the kit location (otherwise the script's real path, following symlinks).
+The picker shows every module with its description and, for detected ones, the reason. It suggests modules that go with your choice (`react` suggests `frontend` and `typescript`), previews the plan, and asks once before writing. Conflicts with edited files are shown as colored diffs, with `y / N / a(ll) / s(kip all)`. `NO_COLOR` disables colors.
+
+`AGENT_KIT_DIR` overrides the kit location; otherwise the binary looks for `modules/` above its real path, following symlinks.
 
 ## Modules
 
 ```
 modules/<name>/
   AGENT.md        required: concise imperative rules, starting with the "managed by agent-kit" comment
-  detect          optional executable: exit 0 if the module applies
+  module.toml     optional: description, order, implies, detect rules
+  detect          optional executable fallback when module.toml has no rules
   agents/*.md     optional: subagents, installed to .claude/agents/
   skills/<s>/     optional: skills (SKILL.md and files), installed to .claude/skills/<s>/
 ```
@@ -71,23 +87,24 @@ Lines tagged `<!-- starter -->` are not from your own rules (tiny-rules.md, Ceet
 ### Add a module
 
 1. `mkdir modules/<name>` and write `AGENT.md` (header comment, then bullets).
-2. Add a `detect` script if it can be auto-detected (`chmod +x`).
+2. Add `module.toml` with a description, an order, and detect rules.
 3. Optionally add `agents/` and `skills/`.
-4. Optionally list it in `ORDER` in `bin/agent-init` to control its place in the block; unlisted modules come last.
-5. Run `tests/run.sh`.
+4. Run `tests/run.sh`.
 
-### Write a `detect` script
+### Describe a module: `module.toml`
 
-Run from the project root; exit 0 if the module applies. Source the helper library and use its checks, which look at the root plus two levels of subdirectories and skip `node_modules`, `.venv`, `target`, `build`, `dist`, `.git`:
+```toml
+description = "Thin routers, async discipline, Pydantic, migrations"
+order = 20                       # position in the block and the picker (default 1000)
+implies = ["python"]             # suggested in the picker, never forced
+always = false                   # true: always included (base)
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
-ak_python && ak_py_dep 'fastapi'
+[[detect]]                       # rules are OR-ed; fields inside one rule are AND-ed
+requires = ["python"]            # other modules that must be detected
+python_deps = ["fastapi"]        # package in pyproject/requirements/setup.py/Pipfile/...
 ```
 
-Helpers: `ak_any f|d <glob>...` (files or dirs exist), `ak_files_grep <regex> <glob>...`, `ak_py_dep <regex>` (Python dependency files), `ak_pkg_dep <regex>` (package.json keys), `ak_python`, `ak_frontend`.
+Rule fields: `requires`, `files` (name globs), `and_files` (a second set that must also match), `dirs`, `python_deps`, `node_deps` (package.json keys), and `grep_files` + `grep` (regex, case-insensitive). The project scan covers the root plus two levels of subdirectories and skips `node_modules`, `.venv`, `venv`, `target`, `build`, `dist`, `.git`, `.agents`, `.claude`. Run `agent-init --detect --why` to see which rule fired. A module with no `[[detect]]` rules can ship an executable `detect` script instead (exit 0 if it applies; it runs in the project root with `AGENT_KIT_DIR` set; `lib/detect-lib.sh` has helpers).
 
 ## How your local edits are protected
 
@@ -96,7 +113,7 @@ Helpers: `ak_any f|d <glob>...` (files or dirs exist), `ak_files_grep <regex> <g
 - missing: installed;
 - identical to the kit: nothing to do;
 - differs, but still matches its manifest hash (you never touched it): updated to the kit version;
-- differs and does not match (you edited it): never overwritten silently. A diff is shown, then `--force` overwrites, `--skip-existing` keeps, and an interactive terminal asks. Non-interactive runs keep your file.
+- differs and does not match (you edited it): never overwritten silently. A diff is shown, then `--force` overwrites, `--skip-existing` keeps, and an interactive terminal asks. Non-interactive runs keep your file. `agent-init status` and `diff` show these at any time.
 
 `--remove` deletes only files that still match their manifest hash; edited agents and skills stay. Files in `.agents/<module>/` are removed with the module. The managed block in `CLAUDE.md` is the only region the kit rewrites; everything outside the markers is preserved byte for byte, and the module list is merged additively.
 

@@ -1,0 +1,16 @@
+description = "Behavior tests, determinism, property-based tests"
+order = 120
+
+[[detect]]
+dirs = ["tests", "test"]
+
+[[detect]]
+grep_files = ["pyproject.toml"]
+grep = "\\[tool\\.pytest|pytest\\.ini_options"
+
+[[detect]]
+files = ["pytest.ini", "vitest.config.*", "jest.config.*"]
+
+[[detect]]
+grep_files = ["*.rs"]
+grep = "#\\[cfg\\(test\\)\\]"

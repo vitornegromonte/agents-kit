@@ -1,0 +1,9 @@
+description = "Modern C++/C: RAII, warnings, sanitizers"
+order = 60
+
+[[detect]]
+files = ["CMakeLists.txt", "meson.build"]
+
+[[detect]]
+files = ["Makefile"]
+and_files = ["*.c", "*.cc", "*.cpp", "*.cxx", "*.h", "*.hpp"]

@@ -1,0 +1,5 @@
+description = "fmt, clippy, error handling, unsafe discipline"
+order = 50
+
+[[detect]]
+files = ["Cargo.toml"]

@@ -1,0 +1,3 @@
+description = "Always-on rules: small diffs, no secrets, honest reporting"
+order = 0
+always = true

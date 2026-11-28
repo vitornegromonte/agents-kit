@@ -1,0 +1,6 @@
+description = "No useEffect for data flow, no timers, small components"
+order = 100
+implies = ["frontend", "typescript"]
+
+[[detect]]
+node_deps = ["react", "next"]

@@ -1,0 +1,9 @@
+description = "Accessibility, state, async views (framework-agnostic)"
+order = 90
+implies = ["typescript"]
+
+[[detect]]
+node_deps = ["react", "vue", "svelte", "next", "vite", "astro"]
+
+[[detect]]
+files = ["index.html"]

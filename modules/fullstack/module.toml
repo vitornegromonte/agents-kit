@@ -1,0 +1,6 @@
+description = "API contract, error shape, dev proxy, env, one command"
+order = 110
+implies = ["python", "frontend"]
+
+[[detect]]
+requires = ["python", "frontend"]

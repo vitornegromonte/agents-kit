@@ -1,0 +1,14 @@
+description = "Reproducible experiments; research agents and /research skill"
+order = 40
+
+[[detect]]
+requires = ["python"]
+python_deps = ["torch", "jax", "tensorflow", "transformers", "lightning", "pytorch-lightning", "hydra-core", "hydra", "wandb", "mlflow", "scikit-learn", "sklearn"]
+
+[[detect]]
+requires = ["python"]
+files = ["*.ipynb"]
+
+[[detect]]
+requires = ["python"]
+dirs = ["experiments", "configs", "notebooks"]

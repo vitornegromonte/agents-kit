@@ -1,0 +1,20 @@
+description = "Python bindings: PyO3/maturin, pybind11, nanobind, Cython"
+order = 70
+
+[[detect]]
+requires = ["python"]
+grep_files = ["Cargo.toml"]
+grep = "pyo3"
+
+[[detect]]
+requires = ["python"]
+grep_files = ["pyproject.toml"]
+grep = "maturin"
+
+[[detect]]
+requires = ["python"]
+python_deps = ["pybind11", "nanobind"]
+
+[[detect]]
+requires = ["python"]
+files = ["*.pyx"]

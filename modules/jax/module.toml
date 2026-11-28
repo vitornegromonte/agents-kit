@@ -1,0 +1,6 @@
+description = "Pure functions, PRNG keys, jit, static shapes"
+order = 35
+
+[[detect]]
+requires = ["python"]
+python_deps = ["jax", "jaxlib", "flax", "equinox", "optax"]

@@ -1,0 +1,6 @@
+description = "Thin routers, async discipline, Pydantic, migrations"
+order = 20
+
+[[detect]]
+requires = ["python"]
+python_deps = ["fastapi"]

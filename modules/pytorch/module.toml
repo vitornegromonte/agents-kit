@@ -1,0 +1,6 @@
+description = "Device/dtype, shapes, autograd, training-loop hygiene"
+order = 30
+
+[[detect]]
+requires = ["python"]
+python_deps = ["torch", "pytorch", "torchvision", "torchaudio"]

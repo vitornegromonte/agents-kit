@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-. "${AGENT_KIT_DIR:?}/lib/detect-lib.sh"
-ak_python || exit 1
-ak_files_grep 'pyo3' Cargo.toml && exit 0
-ak_files_grep 'maturin' pyproject.toml && exit 0
-ak_py_dep 'pybind11|nanobind' && exit 0
-ak_any f '*.pyx'
